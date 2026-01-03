@@ -1,0 +1,183 @@
+# Polymarket Smart Copy Trading System Configuration
+app:
+  env: prod
+  timezone: UTC
+  log_level: INFO
+
+# Database
+db:
+  url: ${DATABASE_URL}
+  pool_size: 10
+  max_overflow: 20
+
+# Redis
+redis:
+  url: ${REDIS_URL}
+  streams:
+    wallet_events: "stream:wallet_events"
+    signals: "stream:signals"
+    orders: "stream:orders"
+
+# Polymarket API Endpoints (Official)
+api:
+  gamma_api_base: https://gamma-api.polymarket.com
+  data_api_base: https://data-api.polymarket.com
+  clob_api_base: https://clob.polymarket.com
+  chain_id: 137
+
+# Strategy Configuration
+strategy:
+  category: CRYPTO
+  
+  # Signal aggregation
+  signal:
+    window_seconds: 600  # 10 minutes
+    threshold_n: 5       # 5-of-N
+    cluster_dedup: true  # 去分身
+  
+  # Position sizing
+  sizing:
+    mode: fixed  # fixed | weighted | risk_budget
+    fixed_notional: 100  # USDC
+    weighted_base: 50
+    max_daily_risk_pct: 0.05  # 5% daily max risk
+  
+  # Execution
+  execution:
+    dry_run: true  # MVP 阶段默认 dry-run
+    min_copy_amount: 20  # USDC
+    max_slippage_bps: 50  # 0.5%
+    order_timeout_seconds: 60
+  
+  # Exit rules
+  exit:
+    resonance_k: 3  # K-of-N 聪明钱离场
+    max_hold_seconds: 86400  # 24 hours
+    idle_seconds: 3600  # 1 hour
+    stop_loss_pct: -0.20  # -20%
+    take_profit_pct: 0.50  # +50%
+
+# Smart wallet filters
+filters:
+  hard_filter:
+    min_markets_30d: 5
+    min_trades_30d: 20
+    min_median_hold_seconds: 300  # 5 minutes
+    max_flip_rate: 0.3
+    reject_copytrap_gt: 0  # copytrap > 0 即淘汰
+    max_top1_concentration: 0.75
+  
+  # Scoring tiers (percentile thresholds)
+  tiers:
+    S: 0.90  # top 10%
+    A: 0.70  # top 30%
+    # B: rest
+
+# 13-dimension scoring thresholds
+scoring:
+  # Metric 2 & 3: profit thresholds
+  profit_7d_threshold: 50000
+  profit_30d_threshold: 100000
+  
+  # Metric 4 & 5: avg profit per trade
+  avg_profit_low: 300
+  avg_profit_high: 2000
+  roi_threshold: 0.3
+  min_trade_count: 5  # penalty if below
+  
+  # Metric 7: total profit
+  total_profit_low: 10000
+  total_profit_high: 100000
+  
+  # Metric 8-13: concentration thresholds
+  top1_profit_ratio_max: 0.75
+  top5_profit_ratio_max: 1.00
+  top10_profit_ratio_max: 1.50
+  
+  # Metric 6: style ratio
+  style_ratio_threshold: 1.5
+  
+  # Hold metrics
+  target_hold_seconds: 3600  # 1 hour target for hold_score
+
+# Copytrap detection
+copytrap:
+  sample_size: 50
+  time_window_seconds: 60
+  size_tolerance_pct: 0.05  # ±5%
+  min_liquidity_threshold: 1000  # USDC
+  small_amount_threshold: 50  # USDC
+
+# Rate limiting (aligned with Polymarket official limits)
+rate_limit:
+  gamma_api:
+    window_seconds: 10
+    max_requests: 300
+    burst: 50
+    max_concurrency: 20
+  
+  data_api:
+    window_seconds: 10
+    max_requests: 200
+    burst: 30
+    max_concurrency: 15
+  
+  clob_api:
+    window_seconds: 10
+    max_requests: 100
+    burst: 20
+    max_concurrency: 10
+  
+  retry:
+    max_attempts: 6
+    base_delay_ms: 200
+    max_delay_ms: 5000
+    jitter: true
+
+# Cursor / Checkpoint
+cursor:
+  safety_backfill_seconds: 300  # 5 minutes lookback
+
+# Service schedules
+schedules:
+  market_analyzer:
+    active_interval_seconds: 300  # 5 minutes
+    resolved_interval_seconds: 86400  # daily
+  
+  profit_wallet_extractor:
+    interval_seconds: 3600  # hourly
+    resolved_lookback_days: 90
+    recent_resolved_count: 10
+  
+  wallet_feature_builder:
+    interval_seconds: 3600  # hourly
+  
+  smart_wallet_scorer:
+    interval_seconds: 3600  # hourly
+  
+  signal_watcher:
+    poll_interval_seconds: 15
+  
+  signal_aggregator:
+    interval_seconds: 5
+  
+  exit_manager:
+    interval_seconds: 30
+  
+  pnl_reporter:
+    snapshot_interval_seconds: 3600  # hourly
+    daily_report_hour: 0  # midnight UTC
+
+# Notifications
+notify:
+  wecom:
+    enabled: true
+    channels:
+      signal: ${WECOM_WEBHOOK_SIGNAL}
+      risk: ${WECOM_WEBHOOK_RISK}
+      daily: ${WECOM_WEBHOOK_DAILY}
+    
+    # Message rate limiting
+    rate_limit:
+      max_per_minute: 20
+      cooldown_seconds: 3
